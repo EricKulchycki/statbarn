@@ -423,6 +423,45 @@ export async function saveTeamGameOutcome(
   }
 }
 
+export interface StoredGame {
+  gameId: number
+  season: number
+  gameDate: Date
+  homeTeam: string
+  awayTeam: string
+}
+
+// A scheduled game as stored on its home team, so callers never have to
+// trust teams or start times sent from the browser
+export async function getStoredGame(
+  gameId: number
+): Promise<StoredGame | null> {
+  await connectDatabase()
+  const [game] = await TeamModel.aggregate<StoredGame>([
+    { $match: { 'seasons.games.gameId': gameId } },
+    { $unwind: '$seasons' },
+    { $unwind: '$seasons.games' },
+    {
+      $match: {
+        'seasons.games.gameId': gameId,
+        'seasons.games.isHome': true,
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        gameId: '$seasons.games.gameId',
+        season: '$seasons.season',
+        gameDate: '$seasons.games.gameDate',
+        homeTeam: '$triCode',
+        awayTeam: '$seasons.games.opponent',
+      },
+    },
+    { $limit: 1 },
+  ])
+  return game ?? null
+}
+
 // Sets a team's rating outside the nightly run, logging the change in
 // eloResets. Stored games, outcomes and predictions are left as they are.
 export async function resetTeamElo(

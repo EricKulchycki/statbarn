@@ -1,3 +1,5 @@
+import { GameResult, settlePicks, summarizePicks } from '@/lib/pickScoring'
+import { getCurrentNHLSeason } from '@/utils/currentSeason'
 import mongoose, { Document, Model, Schema } from 'mongoose'
 
 // Individual pick subdocument
@@ -13,6 +15,8 @@ export interface Pick {
   isCorrect?: boolean
   actualWinner?: string
   points?: number
+  // Right where Statbarn picked the other team
+  beatStatbarn?: boolean
   createdAt: Date
   updatedAt: Date
 }
@@ -48,7 +52,9 @@ export interface UserPicks {
 
 export interface UserPicksDocument extends UserPicks, Document {
   addPick(pickData: Omit<Pick, 'createdAt' | 'updatedAt'>): this
-  updatePickResult(gameId: number, actualWinner: string, points: number): this
+  // Settles pending picks that have a result; returns the ones settled
+  settle(results: Map<number, GameResult>): Pick[]
+  refreshStats(): this
   getPendingPicks(): Pick[]
   getRecentPicks(limit?: number): Pick[]
 }
@@ -67,6 +73,7 @@ const pickSchema = new Schema(
     isCorrect: { type: Boolean },
     actualWinner: { type: String },
     points: { type: Number, default: 0 },
+    beatStatbarn: { type: Boolean },
   },
   {
     timestamps: true,
@@ -112,97 +119,38 @@ userPicksSchema.index({ 'picks.gameDate': -1 }) // For recent picks
 userPicksSchema.index({ accuracy: -1 }) // For sorting by accuracy
 
 userPicksSchema.virtual('currentSeasonPicks').get(function () {
-  const currentSeason = 20252026 // TODO: Make this dynamic
+  const currentSeason = Number(getCurrentNHLSeason())
   return this.picks.filter((pick) => pick.season === currentSeason)
 })
 
 userPicksSchema.methods.addPick = function (
   pickData: Omit<Pick, 'createdAt' | 'updatedAt'>
 ) {
-  // Check if pick already exists for this game
-  const existingPickIndex = this.picks.findIndex(
-    (p: Pick) => p.gameId === pickData.gameId
-  )
+  const existing = this.picks.find((p: Pick) => p.gameId === pickData.gameId)
 
-  if (existingPickIndex !== -1) {
-    // Update existing pick
-    this.picks[existingPickIndex] = {
-      ...this.picks[existingPickIndex],
-      ...pickData,
-      pickedAt: new Date(),
-    }
+  if (existing) {
+    // Assign onto the subdocument; spreading it would copy Mongoose internals
+    existing.set({ ...pickData, pickedAt: new Date() })
   } else {
-    // Add new pick
-    this.picks.push({
-      ...pickData,
-      pickedAt: new Date(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    })
-    this.totalPicks += 1
+    this.picks.push({ ...pickData, pickedAt: new Date() })
   }
 
-  this.markModified('picks')
-  return this
+  return this.refreshStats()
 }
 
-// Method to update pick result after game ends
-userPicksSchema.methods.updatePickResult = function (
-  gameId: number,
-  actualWinner: string,
-  points: number
-) {
-  const pick = this.picks.find((p: Pick) => p.gameId === gameId)
-
-  if (!pick) {
-    throw new Error(`Pick not found for game ${gameId}`)
+userPicksSchema.methods.settle = function (results: Map<number, GameResult>) {
+  const settled = settlePicks(this.picks as Pick[], results)
+  if (settled.length > 0) {
+    this.markModified('picks')
+    this.refreshStats()
   }
+  return settled
+}
 
-  const wasCorrect = pick.pickedTeam === actualWinner
-  pick.isCorrect = wasCorrect
-  pick.actualWinner = actualWinner
-  pick.points = points
-
-  // Update overall stats
-  if (wasCorrect) {
-    this.correctPicks += 1
-    this.currentStreak += 1
-    if (this.currentStreak > this.longestStreak) {
-      this.longestStreak = this.currentStreak
-    }
-  } else {
-    this.currentStreak = 0
-  }
-
-  this.totalPoints += points
-  this.accuracy = (this.correctPicks / this.totalPicks) * 100
-
-  // Update season stats
-  const seasonIndex = this.seasonStats.findIndex(
-    (s: SeasonStats) => s.season === pick.season
-  )
-
-  if (seasonIndex !== -1) {
-    if (wasCorrect) {
-      this.seasonStats[seasonIndex].correct += 1
-    }
-    this.seasonStats[seasonIndex].points += points
-    this.seasonStats[seasonIndex].accuracy =
-      (this.seasonStats[seasonIndex].correct /
-        this.seasonStats[seasonIndex].picks) *
-      100
-  } else {
-    // Create new season stats
-    this.seasonStats.push({
-      season: pick.season,
-      picks: 1,
-      correct: wasCorrect ? 1 : 0,
-      accuracy: wasCorrect ? 100 : 0,
-      points,
-    })
-  }
-
-  this.markModified('picks')
+// Recomputes every total from the picks themselves
+userPicksSchema.methods.refreshStats = function () {
+  const summary = summarizePicks(this.picks as Pick[])
+  this.set(summary)
   this.markModified('seasonStats')
   return this
 }

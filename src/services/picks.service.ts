@@ -1,15 +1,20 @@
 import { getGamePredictionsForGameIds } from '@/data/teams'
-import { Pick, UserPicksModel } from '@/models/userPicks'
+import { GameResult } from '@/lib/pickScoring'
+import { UserPicksModel } from '@/models/userPicks'
 import { scheduleService } from '@/services/schedule.service'
 import { NHLGame } from '@/types/game'
 import { DateTime } from 'luxon'
 
 export interface ProcessResultsStats {
+  dates: string[]
   gamesProcessed: number
   picksProcessed: number
   usersProcessed: number
   beatStatbarnCount: number
 }
+
+// NHL schedule dates are Eastern
+const SCHEDULE_ZONE = 'America/New_York'
 
 export class PicksService {
   private static instance: PicksService
@@ -24,199 +29,139 @@ export class PicksService {
   }
 
   /**
-   * Process completed games from a specific date and update user picks
+   * Scores every pick still pending for a game that has started, one schedule
+   * date at a time from the oldest, so a missed night is caught up on the
+   * next run. lookbackDays limits how far back to look (none = all).
    */
-  async processPickResults(date: DateTime): Promise<ProcessResultsStats> {
-    // Fetch games from the NHL API
-    const currentDate = date.toISODate()
-    if (!currentDate) {
-      throw new Error('FUCKING NO DATE AVAILABLE THERE BUD')
-    }
-    const gameWeek = await scheduleService.getScheduleByDate(currentDate)
-    const games = gameWeek.gameWeek[0]?.games || []
-
-    // Filter for completed regular season games
-    const completedGames = this.filterCompletedGames(games)
-
-    let processedPicks = 0
-    let processedUsers = 0
-    let beatStatbarnCount = 0
-
-    // Process each completed game
-    for (const game of completedGames) {
-      const result = await this.processGamePicks(game)
-      processedPicks += result.picksProcessed
-      processedUsers += result.usersProcessed
-      beatStatbarnCount += result.beatStatbarnCount
+  async processPendingPicks(
+    now: DateTime = DateTime.now(),
+    lookbackDays?: number
+  ): Promise<ProcessResultsStats> {
+    const dates = await this.pendingPickDates(now, lookbackDays)
+    const total: ProcessResultsStats = {
+      dates,
+      gamesProcessed: 0,
+      picksProcessed: 0,
+      usersProcessed: 0,
+      beatStatbarnCount: 0,
     }
 
-    return {
-      gamesProcessed: completedGames.length,
-      picksProcessed: processedPicks,
-      usersProcessed: processedUsers,
-      beatStatbarnCount,
+    for (const date of dates) {
+      const stats = await this.processPickResults(date)
+      total.gamesProcessed += stats.gamesProcessed
+      total.picksProcessed += stats.picksProcessed
+      total.usersProcessed += stats.usersProcessed
+      total.beatStatbarnCount += stats.beatStatbarnCount
     }
+    return total
   }
 
   /**
-   * Filter for completed regular season games
+   * Scores pending picks for one schedule date's completed games
    */
-  private filterCompletedGames(games: NHLGame[]): NHLGame[] {
-    return games.filter(
-      (game) =>
-        game.gameType === 2 && // Regular season
-        (game.gameState === 'OFF' || game.gameState === 'FINAL') && // Game finished
-        game.homeTeam.score !== game.awayTeam.score // Not a tie
+  async processPickResults(date: string): Promise<ProcessResultsStats> {
+    const schedule = await scheduleService.getScheduleByDate(date)
+    const day = schedule.gameWeek.find((d) => d.date === date)
+    const games = this.filterCompletedGames(day?.games ?? [])
+    const results = await this.gameResults(games)
+
+    const stats: ProcessResultsStats = {
+      dates: [date],
+      gamesProcessed: games.length,
+      picksProcessed: 0,
+      usersProcessed: 0,
+      beatStatbarnCount: 0,
+    }
+    if (results.size === 0) return stats
+
+    // $elemMatch: one pick must be both for these games and unsettled.
+    // Separate conditions could be met by different picks.
+    const users = await UserPicksModel.find({
+      picks: {
+        $elemMatch: {
+          gameId: { $in: [...results.keys()] },
+          isCorrect: { $exists: false },
+        },
+      },
+    })
+
+    for (const user of users) {
+      const settled = user.settle(results)
+      if (settled.length === 0) continue
+      await user.save()
+      stats.usersProcessed++
+      stats.picksProcessed += settled.length
+      stats.beatStatbarnCount += settled.filter((p) => p.beatStatbarn).length
+    }
+    return stats
+  }
+
+  /**
+   * Schedule dates (Eastern) of games that have started but still have
+   * pending picks, oldest first
+   */
+  private async pendingPickDates(
+    now: DateTime,
+    lookbackDays?: number
+  ): Promise<string[]> {
+    const from =
+      lookbackDays === undefined
+        ? new Date(0)
+        : now.minus({ days: lookbackDays }).toJSDate()
+
+    const rows = await UserPicksModel.aggregate<{ _id: Date }>([
+      { $unwind: '$picks' },
+      {
+        $match: {
+          'picks.isCorrect': { $exists: false },
+          'picks.gameDate': { $gte: from, $lte: now.toJSDate() },
+        },
+      },
+      { $group: { _id: '$picks.gameDate' } },
+    ])
+
+    const dates = rows.map(
+      (r) => DateTime.fromJSDate(r._id).setZone(SCHEDULE_ZONE).toISODate()!
+    )
+    return [...new Set(dates)].sort()
+  }
+
+  private async gameResults(
+    games: NHLGame[]
+  ): Promise<Map<number, GameResult>> {
+    if (games.length === 0) return new Map()
+
+    const predictions = await getGamePredictionsForGameIds(
+      games.map((g) => g.id)
+    )
+    const statbarnPicks = new Map(
+      predictions.map((p) => [p.gameId, p.predictedWinner])
+    )
+
+    return new Map(
+      games.map((game) => [
+        game.id,
+        {
+          winner:
+            game.homeTeam.score > game.awayTeam.score
+              ? game.homeTeam.abbrev
+              : game.awayTeam.abbrev,
+          statbarnPick: statbarnPicks.get(game.id) ?? null,
+        },
+      ])
     )
   }
 
   /**
-   * Process all picks for a single game
+   * Completed regular season games
    */
-  private async processGamePicks(game: NHLGame): Promise<{
-    picksProcessed: number
-    usersProcessed: number
-    beatStatbarnCount: number
-  }> {
-    // Determine the winner
-    const actualWinner =
-      game.homeTeam.score > game.awayTeam.score
-        ? game.homeTeam.abbrev
-        : game.awayTeam.abbrev
-
-    // Get Statbarn prediction for comparison
-    const { statbarnPredictedWinner, isUpset } =
-      await this.getStatbarnPrediction(game.id, actualWinner)
-
-    // Find all users with pending picks for this game
-    const usersWithPicks = await UserPicksModel.find({
-      'picks.gameId': game.id,
-      'picks.isCorrect': { $exists: false },
-    })
-
-    let picksProcessed = 0
-    let beatStatbarnCount = 0
-
-    // Process each user's pick
-    for (const userPicks of usersWithPicks) {
-      const pick = userPicks.picks.find(
-        (p) => p.gameId === game.id && p.isCorrect === undefined
-      )
-
-      if (!pick) continue
-
-      // Calculate points
-      const points = this.calculatePoints(
-        pick,
-        actualWinner,
-        isUpset,
-        statbarnPredictedWinner,
-        userPicks.currentStreak
-      )
-
-      // Track if user beat Statbarn
-      const didBeatStatbarn =
-        pick.pickedTeam === actualWinner &&
-        statbarnPredictedWinner &&
-        pick.pickedTeam !== statbarnPredictedWinner
-
-      if (didBeatStatbarn) {
-        userPicks.beatStatbarnCount += 1
-        beatStatbarnCount++
-      }
-
-      // Update the pick result
-      userPicks.updatePickResult(game.id, actualWinner, points)
-      await userPicks.save()
-
-      picksProcessed++
-    }
-
-    return {
-      picksProcessed,
-      usersProcessed: usersWithPicks.length,
-      beatStatbarnCount,
-    }
-  }
-
-  /**
-   * Get Statbarn prediction and determine if result was an upset
-   */
-  private async getStatbarnPrediction(
-    gameId: number,
-    actualWinner: string
-  ): Promise<{
-    statbarnPredictedWinner: string | null
-    isUpset: boolean
-  }> {
-    const predictions = await getGamePredictionsForGameIds([gameId])
-    const prediction = predictions[0]
-
-    if (!prediction) {
-      return { statbarnPredictedWinner: null, isUpset: false }
-    }
-
-    const statbarnPredictedWinner = prediction.predictedWinner
-    return {
-      statbarnPredictedWinner,
-      isUpset: actualWinner !== statbarnPredictedWinner,
-    }
-  }
-
-  /**
-   * Calculate points for a pick based on multiple factors
-   */
-  private calculatePoints(
-    pick: Pick,
-    actualWinner: string,
-    isUpset: boolean,
-    statbarnPredictedWinner: string | null,
-    currentStreak: number
-  ): number {
-    const isCorrect = pick.pickedTeam === actualWinner
-
-    if (!isCorrect) {
-      return 0
-    }
-
-    let points = 1 // Base point for correct pick
-
-    // Upset bonus: +1 point if underdog won
-    if (isUpset) {
-      points += 1
-    }
-
-    // Confidence bonus: +1 if max confidence (legacy feature)
-    if (pick.confidence === 5) {
-      points += 1
-    }
-
-    // Streak bonuses
-    if (currentStreak >= 20) {
-      points += 3
-    } else if (currentStreak >= 10) {
-      points += 2
-    } else if (currentStreak >= 5) {
-      points += 1
-    }
-
-    // Beat Statbarn bonus: +2 points if user correct and Statbarn was wrong
-    if (
-      statbarnPredictedWinner &&
-      pick.pickedTeam !== statbarnPredictedWinner
-    ) {
-      points += 2
-    }
-
-    return points
-  }
-
-  /**
-   * Process yesterday's picks (convenience method for cron jobs)
-   */
-  async processYesterdaysPicks(): Promise<ProcessResultsStats> {
-    const yesterday = DateTime.now().minus({ days: 1 }).startOf('day')
-    return this.processPickResults(yesterday)
+  private filterCompletedGames(games: NHLGame[]): NHLGame[] {
+    return games.filter(
+      (game) =>
+        game.gameType === 2 &&
+        (game.gameState === 'OFF' || game.gameState === 'FINAL') &&
+        game.homeTeam.score !== game.awayTeam.score
+    )
   }
 }
 

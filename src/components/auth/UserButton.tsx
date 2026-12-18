@@ -4,12 +4,10 @@ import { useAuth } from '@/contexts/AuthContext'
 import { UserCircleIcon } from '@heroicons/react/24/solid'
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
-import { AuthModal } from './AuthModal'
 
 export function UserButton() {
-  const { user, signOut, loading } = useAuth()
+  const { user, signOut, loading, openAuthModal } = useAuth()
   const [showMenu, setShowMenu] = useState(false)
-  const [showAuthModal, setShowAuthModal] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
   // Close menu when clicking outside
@@ -38,18 +36,12 @@ export function UserButton() {
 
   if (!user) {
     return (
-      <>
-        <button
-          onClick={() => setShowAuthModal(true)}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium transition-colors"
-        >
-          Sign In
-        </button>
-        <AuthModal
-          isOpen={showAuthModal}
-          onClose={() => setShowAuthModal(false)}
-        />
-      </>
+      <button
+        onClick={() => openAuthModal()}
+        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium transition-colors"
+      >
+        Sign In
+      </button>
     )
   }
 
@@ -63,6 +55,8 @@ export function UserButton() {
           <Image
             src={user.photoURL}
             alt={user.displayName || 'User'}
+            width={32}
+            height={32}
             className="size-8 rounded-full"
           />
         ) : (

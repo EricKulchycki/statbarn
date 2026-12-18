@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Database } from '../src/lib/db'
-import { UserPicksModel } from '../src/models/userPicks'
+import { UserPicksModel, UserPicksDocument } from '../src/models/userPicks'
+
+// Scores one game with no Statbarn prediction: 1 point if correct (streaks
+// here stay under the 5-game bonus)
+const settle = (doc: UserPicksDocument, gameId: number, winner: string) =>
+  doc.settle(new Map([[gameId, { winner, statbarnPick: null }]]))
 
 describe('UserPicks Model', () => {
   const db = Database.getInstance()
@@ -148,7 +153,7 @@ describe('UserPicks Model', () => {
     })
   })
 
-  describe('updatePickResult method', () => {
+  describe('settle method', () => {
     it('should update pick result when user picks correctly', async () => {
       const userPicks = await UserPicksModel.create({
         firebaseUid: 'test-user-6',
@@ -166,7 +171,7 @@ describe('UserPicks Model', () => {
       await userPicks.save()
 
       // TOR wins - correct pick
-      userPicks.updatePickResult(2025020506, 'TOR', 1)
+      settle(userPicks, 2025020506, 'TOR')
       await userPicks.save()
 
       expect(userPicks.picks[0].isCorrect).toBe(true)
@@ -196,7 +201,7 @@ describe('UserPicks Model', () => {
       await userPicks.save()
 
       // BOS wins - incorrect pick
-      userPicks.updatePickResult(2025020507, 'BOS', 0)
+      settle(userPicks, 2025020507, 'BOS')
       await userPicks.save()
 
       expect(userPicks.picks[0].isCorrect).toBe(false)
@@ -228,16 +233,16 @@ describe('UserPicks Model', () => {
       await userPicks.save()
 
       // Win first game
-      userPicks.updatePickResult(2025020509, 'TOR', 1)
+      settle(userPicks, 2025020509, 'TOR')
       expect(userPicks.currentStreak).toBe(1)
 
       // Win second game
-      userPicks.updatePickResult(2025020510, 'TOR', 1)
+      settle(userPicks, 2025020510, 'TOR')
       expect(userPicks.currentStreak).toBe(2)
       expect(userPicks.longestStreak).toBe(2)
 
       // Win third game
-      userPicks.updatePickResult(2025020511, 'TOR', 1)
+      settle(userPicks, 2025020511, 'TOR')
       expect(userPicks.currentStreak).toBe(3)
       expect(userPicks.longestStreak).toBe(3)
 
@@ -264,15 +269,15 @@ describe('UserPicks Model', () => {
       await userPicks.save()
 
       // Win 3 games in a row
-      userPicks.updatePickResult(2025020513, 'TOR', 1)
-      userPicks.updatePickResult(2025020514, 'TOR', 1)
-      userPicks.updatePickResult(2025020515, 'TOR', 1)
+      settle(userPicks, 2025020513, 'TOR')
+      settle(userPicks, 2025020514, 'TOR')
+      settle(userPicks, 2025020515, 'TOR')
 
       expect(userPicks.currentStreak).toBe(3)
       expect(userPicks.longestStreak).toBe(3)
 
       // Lose one game
-      userPicks.updatePickResult(2025020516, 'BOS', 0)
+      settle(userPicks, 2025020516, 'BOS')
 
       expect(userPicks.currentStreak).toBe(0) // Reset
       expect(userPicks.longestStreak).toBe(3) // Preserved
@@ -298,7 +303,7 @@ describe('UserPicks Model', () => {
 
       await userPicks.save()
 
-      userPicks.updatePickResult(2025020517, 'TOR', 2) // 2 points for upset
+      settle(userPicks, 2025020517, 'TOR')
       await userPicks.save()
 
       expect(userPicks.seasonStats).toHaveLength(1)
@@ -306,17 +311,16 @@ describe('UserPicks Model', () => {
       expect(userPicks.seasonStats[0].picks).toBe(1)
       expect(userPicks.seasonStats[0].correct).toBe(1)
       expect(userPicks.seasonStats[0].accuracy).toBe(100)
-      expect(userPicks.seasonStats[0].points).toBe(2)
+      expect(userPicks.seasonStats[0].points).toBe(1)
     })
 
-    it('should throw error when updating non-existent pick', async () => {
+    it('should ignore results for games without a pick', async () => {
       const userPicks = await UserPicksModel.create({
         firebaseUid: 'test-user-11',
       })
 
-      expect(() => {
-        userPicks.updatePickResult(9999999, 'TOR', 1)
-      }).toThrow('Pick not found for game 9999999')
+      expect(settle(userPicks, 9999999, 'TOR')).toEqual([])
+      expect(userPicks.totalPicks).toBe(0)
     })
   })
 
@@ -341,7 +345,7 @@ describe('UserPicks Model', () => {
       await userPicks.save()
 
       // Process result for first pick only
-      userPicks.updatePickResult(2025020519, 'TOR', 1)
+      settle(userPicks, 2025020519, 'TOR')
       await userPicks.save()
 
       const pending = userPicks.getPendingPicks()
@@ -367,7 +371,7 @@ describe('UserPicks Model', () => {
 
       await userPicks.save()
 
-      userPicks.updatePickResult(2025020522, 'TOR', 1)
+      settle(userPicks, 2025020522, 'TOR')
       await userPicks.save()
 
       const pending = userPicks.getPendingPicks()
@@ -459,7 +463,7 @@ describe('UserPicks Model', () => {
         awayTeam: 'BOS',
       })
 
-      userPicks.updatePickResult(2024020501, 'TOR', 1)
+      settle(userPicks, 2024020501, 'TOR')
 
       // Add pick from season 2025-2026
       userPicks.addPick({
@@ -471,7 +475,7 @@ describe('UserPicks Model', () => {
         awayTeam: 'CGY',
       })
 
-      userPicks.updatePickResult(2025020532, 'EDM', 1)
+      settle(userPicks, 2025020532, 'EDM')
 
       await userPicks.save()
 
@@ -501,11 +505,11 @@ describe('UserPicks Model', () => {
 
       // Win 7, lose 3
       for (let i = 1; i <= 7; i++) {
-        userPicks.updatePickResult(2025020533 + i, 'TOR', 1)
+        settle(userPicks, 2025020533 + i, 'TOR')
       }
 
       for (let i = 8; i <= 10; i++) {
-        userPicks.updatePickResult(2025020533 + i, 'BOS', 0)
+        settle(userPicks, 2025020533 + i, 'BOS')
       }
 
       await userPicks.save()

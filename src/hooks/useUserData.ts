@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { getUserByFirebaseUid } from '@/actions/user'
+import { getCurrentUser } from '@/actions/user'
 
 export interface UserData {
   firebaseUid: string
@@ -30,7 +30,7 @@ export function useUserData() {
 
       try {
         setLoading(true)
-        const result = await getUserByFirebaseUid(user.uid)
+        const result = await getCurrentUser(await user.getIdToken())
 
         if (result.success && result.user) {
           setUserData(result.user as UserData)

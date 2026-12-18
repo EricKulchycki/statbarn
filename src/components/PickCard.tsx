@@ -3,11 +3,12 @@
 import { useState } from 'react'
 import { DateTime } from 'luxon'
 import { createPick } from '@/actions/picks'
+import { useAuth } from '@/contexts/AuthContext'
+import type { User } from 'firebase/auth'
 import Image from 'next/image'
 
 interface PickCardProps {
   gameId: number
-  season: number
   gameDate: string
   homeTeam: {
     abbrev: string
@@ -34,7 +35,6 @@ interface PickCardProps {
 
 export function PickCard({
   gameId,
-  season,
   gameDate,
   homeTeam,
   awayTeam,
@@ -45,6 +45,7 @@ export function PickCard({
   const [selectedTeam, setSelectedTeam] = useState<string | null>(
     userPick?.pickedTeam || null
   )
+  const { requireAuth } = useAuth()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -53,23 +54,20 @@ export function PickCard({
   const timeUntilGame = gameTime.diff(now, ['hours', 'minutes'])
   const gameStarted = gameTime <= now
 
-  const handleTeamSelect = async (team: string) => {
-    if (!firebaseUid || gameStarted) return
+  // Signed out: requireAuth opens sign-in and saves this pick once it succeeds
+  const handleTeamSelect = (team: string) => {
+    if (gameStarted) return
+    requireAuth((user) => submitPick(user, team))
+  }
 
+  const submitPick = async (user: User, team: string) => {
     setSelectedTeam(team)
     setError(null)
     setIsSubmitting(true)
 
     try {
-      await createPick({
-        firebaseUid,
-        gameId,
-        gameDate: new Date(gameDate),
-        season,
-        pickedTeam: team,
-        homeTeam: homeTeam.abbrev,
-        awayTeam: awayTeam.abbrev,
-      })
+      // The server reads teams and start time from the database
+      await createPick(await user.getIdToken(), { gameId, pickedTeam: team })
 
       onPickMade?.()
     } catch (err) {
@@ -100,12 +98,12 @@ export function PickCard({
       <div className="grid grid-cols-3 gap-4 mb-4">
         <button
           onClick={() => handleTeamSelect(awayTeam.abbrev)}
-          disabled={isSubmitting || !firebaseUid || gameStarted}
+          disabled={isSubmitting || gameStarted}
           className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-2 ${
             selectedTeam === awayTeam.abbrev
               ? 'border-blue-500 bg-blue-500/20'
               : 'border-slate-600 hover:border-slate-500 bg-slate-800/50'
-          } ${!firebaseUid || gameStarted ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+          } ${gameStarted ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         >
           <Image
             width={48}
@@ -123,12 +121,12 @@ export function PickCard({
 
         <button
           onClick={() => handleTeamSelect(homeTeam.abbrev)}
-          disabled={isSubmitting || !firebaseUid || gameStarted}
+          disabled={isSubmitting || gameStarted}
           className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-2 ${
             selectedTeam === homeTeam.abbrev
               ? 'border-blue-500 bg-blue-500/20'
               : 'border-slate-600 hover:border-slate-500 bg-slate-800/50'
-          } ${!firebaseUid || gameStarted ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+          } ${gameStarted ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         >
           <Image
             width={48}
@@ -147,9 +145,9 @@ export function PickCard({
         </div>
       )}
 
-      {!firebaseUid && (
+      {!firebaseUid && !gameStarted && (
         <div className="mt-2 text-xs text-gray-400 text-center">
-          Sign in to make picks
+          Pick a team, then sign in to save it
         </div>
       )}
     </div>

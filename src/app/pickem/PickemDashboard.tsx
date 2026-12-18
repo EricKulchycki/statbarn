@@ -2,14 +2,15 @@
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { getTomorrowsGames, getUserStats, getUserPicks } from '@/actions/picks'
-import { Game, UserPick, UserStats } from '@/types/picks'
+import { getPickRecord, getTomorrowsGames, getUserPicks } from '@/actions/picks'
+import { PickRecord } from '@/lib/pickRecord'
+import { Game, UserPick } from '@/types/picks'
 import { PickemDashboardClient } from './PickemDashboardClient'
 
 export function PickemDashboard() {
   const { user, loading: authLoading } = useAuth()
   const [games, setGames] = useState<Game[]>([])
-  const [userStats, setUserStats] = useState<UserStats | null>(null)
+  const [pickRecord, setPickRecord] = useState<PickRecord | null>(null)
   const [userPicks, setUserPicks] = useState<UserPick[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -25,15 +26,16 @@ export function PickemDashboard() {
         setGames(gamesData)
 
         // Fetch user data if logged in
-        if (user?.uid) {
-          const [stats, picks] = await Promise.all([
-            getUserStats(user.uid),
-            getUserPicks(user.uid, { pending: true }),
+        if (user) {
+          const idToken = await user.getIdToken()
+          const [record, picks] = await Promise.all([
+            getPickRecord(idToken),
+            getUserPicks(idToken, { pending: true }),
           ])
-          setUserStats(stats)
+          setPickRecord(record)
           setUserPicks(picks)
         } else {
-          setUserStats(null)
+          setPickRecord(null)
           setUserPicks([])
         }
       } catch (err) {
@@ -47,7 +49,7 @@ export function PickemDashboard() {
     if (!authLoading) {
       fetchData()
     }
-  }, [user?.uid, authLoading])
+  }, [user, authLoading])
 
   if (authLoading || loading) {
     return (
@@ -74,7 +76,7 @@ export function PickemDashboard() {
   return (
     <PickemDashboardClient
       games={games}
-      userStats={userStats}
+      pickRecord={pickRecord}
       userPicks={userPicks}
       firebaseUid={user?.uid}
     />

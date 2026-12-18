@@ -1,6 +1,6 @@
 # Process Pick Results Job
 
-This endpoint processes completed NHL games from yesterday and updates all user picks with their results, points, and stats.
+This endpoint scores pending picks for completed NHL games and refreshes each user's stats. It catches up on every schedule date in the last 14 days that still has pending picks, so a missed night is fixed by the next run. To clear an older backlog, run `npm run picks:process -- --apply`.
 
 ## Endpoint
 
@@ -10,7 +10,7 @@ GET /api/picks/processResults
 
 ## What It Does
 
-1. **Fetches yesterday's completed games** from the NHL API
+1. **Finds schedule dates with pending picks** (last 14 days, oldest first) and fetches each date's completed games from the NHL API
 2. **Filters for regular season games** that have finished
 3. **For each completed game:**
    - Determines the actual winner
@@ -23,14 +23,14 @@ GET /api/picks/processResults
      - **Streak bonuses**: +1 (5+ streak), +2 (10+ streak), +3 (20+ streak)
      - **Beat Statbarn (+2)**: User was correct AND Statbarn was wrong
    - Updates pick results (isCorrect, actualWinner, points)
-   - Updates user stats (accuracy, streaks, total points, beatStatbarnCount)
+   - Recomputes user stats from their picks (accuracy of settled picks, streaks, total points, beatStatbarnCount)
 
 ## Response
 
 ```json
 {
   "success": true,
-  "date": "2024-12-29",
+  "dates": ["2024-12-28", "2024-12-29"],
   "gamesProcessed": 12,
   "picksProcessed": 45,
   "usersProcessed": 23,

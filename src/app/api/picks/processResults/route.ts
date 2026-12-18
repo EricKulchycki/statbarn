@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server'
 import { Database } from '@/lib/db'
 import { picksService } from '@/services/picks.service'
-import { DateTime } from 'luxon'
+
+// Catches up on missed nights, but stops retrying games (e.g. postponed)
+// after this long
+const LOOKBACK_DAYS = 14
 
 /**
- * Process completed games and update user pick results
- * This should be run daily via a cron job
+ * Scores pending picks for completed games and refreshes user stats.
+ * Runs daily via cron.
  *
  * GET /api/picks/processResults
  */
@@ -14,16 +17,12 @@ export async function GET() {
     const db = Database.getInstance()
     await db.connect()
 
-    const yesterday = DateTime.now().minus({ days: 1 }).startOf('day')
+    const stats = await picksService.processPendingPicks(
+      undefined,
+      LOOKBACK_DAYS
+    )
 
-    // Process picks using the service
-    const stats = await picksService.processYesterdaysPicks()
-
-    return NextResponse.json({
-      success: true,
-      date: yesterday.toISODate(),
-      ...stats,
-    })
+    return NextResponse.json({ success: true, ...stats })
   } catch (error) {
     console.error('Error processing pick results:', error)
     return NextResponse.json(

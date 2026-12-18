@@ -1,27 +1,15 @@
 'use server'
 
+import { getGamePredictionsForGameIds, getStoredGame } from '@/data/teams'
 import { Database } from '@/lib/db'
+import { buildPickRecord, PickRecord } from '@/lib/pickRecord'
+import { pickRejection, PickRequest } from '@/lib/pickValidation'
+import { verifyUser } from '@/lib/serverAuth'
 import { generateMockGames } from '@/lib/mock/picks'
 import { TeamModel } from '@/models/team'
 import { UserPicksModel } from '@/models/userPicks'
 import { getCurrentNHLSeason } from '@/utils/currentSeason'
 import { DateTime } from 'luxon'
-
-export interface CreatePickData {
-  firebaseUid: string
-  gameId: number
-  gameDate: Date
-  season: number
-  pickedTeam: string
-  homeTeam: string
-  awayTeam: string
-  confidence?: number
-}
-
-export interface UpdatePickData {
-  pickedTeam?: string
-  confidence?: number
-}
 
 export interface PickFilters {
   season?: number
@@ -29,137 +17,116 @@ export interface PickFilters {
   limit?: number
 }
 
+// Server actions are public endpoints: the user always comes from a
+// verified ID token, and game details from the database
+
 /**
- * Create or update a user's pick for a game
+ * Create or update the signed-in user's pick for a game
  */
-export async function createPick(data: CreatePickData) {
-  try {
-    const db = Database.getInstance()
-    await db.connect()
+export async function createPick(idToken: string, request: PickRequest) {
+  const { uid } = await verifyUser(idToken)
+  const game = await getStoredGame(request.gameId)
+  const rejection = pickRejection(game, request, new Date())
+  if (rejection || !game) throw new Error(rejection ?? 'Game not found')
 
-    if (DateTime.fromJSDate(data.gameDate) <= DateTime.now()) {
-      throw new Error('Cannot pick a game that is already in progress')
-    }
+  const db = Database.getInstance()
+  await db.connect()
 
-    // Validate picked team
-    if (
-      data.pickedTeam !== data.homeTeam &&
-      data.pickedTeam !== data.awayTeam
-    ) {
-      throw new Error('Picked team must be either home or away team')
-    }
+  const userPicks =
+    (await UserPicksModel.findOne({ firebaseUid: uid })) ??
+    new UserPicksModel({ firebaseUid: uid })
 
-    // Find or create user picks document
-    let userPicks = await UserPicksModel.findOne({
-      firebaseUid: data.firebaseUid,
-    })
+  userPicks.addPick({
+    gameId: game.gameId,
+    gameDate: game.gameDate,
+    season: game.season,
+    pickedTeam: request.pickedTeam,
+    homeTeam: game.homeTeam,
+    awayTeam: game.awayTeam,
+    confidence: request.confidence,
+  })
+  await userPicks.save()
 
-    if (!userPicks) {
-      userPicks = new UserPicksModel({
-        firebaseUid: data.firebaseUid,
-      })
-    }
-
-    // Add the pick (will update if already exists)
-    userPicks.addPick({
-      gameId: data.gameId,
-      gameDate: data.gameDate,
-      season: data.season,
-      pickedTeam: data.pickedTeam,
-      pickedAt: new Date(),
-      homeTeam: data.homeTeam,
-      awayTeam: data.awayTeam,
-      confidence: data.confidence,
-    })
-
-    await userPicks.save()
-
-    return { success: true }
-  } catch (error) {
-    console.error('Error creating pick:', error)
-    throw error
-  }
+  return { success: true }
 }
 
 /**
- * Delete a user's pick for a game
+ * Delete the signed-in user's pick for a game that hasn't started
  */
-export async function deletePick(firebaseUid: string, gameId: number) {
-  try {
-    const db = Database.getInstance()
-    await db.connect()
+export async function deletePick(idToken: string, gameId: number) {
+  const { uid } = await verifyUser(idToken)
 
-    const userPicks = await UserPicksModel.findOne({ firebaseUid })
-    if (!userPicks) {
-      throw new Error('User picks not found')
-    }
+  const db = Database.getInstance()
+  await db.connect()
 
-    // Find the pick
-    const pickIndex = userPicks.picks.findIndex((p) => p.gameId === gameId)
-    if (pickIndex === -1) {
-      throw new Error('Pick not found')
-    }
+  const userPicks = await UserPicksModel.findOne({ firebaseUid: uid })
+  const pick = userPicks?.picks.find((p) => p.gameId === gameId)
+  if (!userPicks || !pick) throw new Error('Pick not found')
 
-    // Validate that the game hasn't started yet using the pick's game date
-    const now = DateTime.now()
-    const gameTime = DateTime.fromJSDate(userPicks.picks[pickIndex].gameDate)
-
-    if (gameTime <= now) {
-      throw new Error('Cannot delete picks for games that have already started')
-    }
-
-    // Remove the pick
-    userPicks.picks.splice(pickIndex, 1)
-    userPicks.totalPicks = Math.max(0, userPicks.totalPicks - 1)
-
-    await userPicks.save()
-
-    return { success: true }
-  } catch (error) {
-    console.error('Error deleting pick:', error)
-    throw error
+  // The pick's stored start time, set from the database when it was made
+  if (pick.gameDate <= new Date()) {
+    throw new Error('Cannot delete picks for games that have already started')
   }
+
+  userPicks.picks = userPicks.picks.filter((p) => p.gameId !== gameId)
+  userPicks.refreshStats()
+  await userPicks.save()
+
+  return { success: true }
 }
 
 /**
- * Get a user's picks with optional filters
+ * The signed-in user's picks, newest game first
  */
-export async function getUserPicks(firebaseUid: string, filters?: PickFilters) {
-  try {
-    const db = Database.getInstance()
-    await db.connect()
+export async function getUserPicks(idToken: string, filters?: PickFilters) {
+  const { uid } = await verifyUser(idToken)
 
-    const userPicks = await UserPicksModel.findOne({ firebaseUid })
-    if (!userPicks) {
-      return []
-    }
+  const db = Database.getInstance()
+  await db.connect()
 
-    let picks = [...userPicks.picks]
+  const userPicks = await UserPicksModel.findOne({ firebaseUid: uid })
+  if (!userPicks) return []
 
-    // Apply filters
-    if (filters?.season) {
-      picks = picks.filter((p) => p.season === filters.season)
-    }
-
-    if (filters?.pending) {
-      picks = picks.filter((p) => p.isCorrect === undefined)
-    }
-
-    // Sort by game date descending
-    picks.sort((a, b) => b.gameDate.getTime() - a.gameDate.getTime())
-
-    if (filters?.limit) {
-      picks = picks.slice(0, filters.limit)
-    }
-
-    return picks.map((p) => ({
-      gameId: p.gameId,
-      pickedTeam: p.pickedTeam,
-    }))
-  } catch (error) {
-    console.error('Error getting user picks:', error)
-    throw error
+  let picks = [...userPicks.picks]
+  if (filters?.season) {
+    picks = picks.filter((p) => p.season === filters.season)
   }
+  if (filters?.pending) {
+    picks = picks.filter((p) => p.isCorrect === undefined)
+  }
+  picks.sort((a, b) => b.gameDate.getTime() - a.gameDate.getTime())
+  if (filters?.limit) picks = picks.slice(0, filters.limit)
+
+  return picks.map((p) => ({
+    gameId: p.gameId,
+    pickedTeam: p.pickedTeam,
+  }))
+}
+
+/**
+ * The signed-in user's record against the model this season
+ */
+export async function getPickRecord(idToken: string): Promise<PickRecord> {
+  const { uid } = await verifyUser(idToken)
+
+  const db = Database.getInstance()
+  await db.connect()
+
+  const season = Number(getCurrentNHLSeason())
+  const userPicks = await UserPicksModel.findOne({ firebaseUid: uid }).lean()
+  const picks = (userPicks?.picks ?? []).filter(
+    (p) => p.season === season && p.isCorrect !== undefined
+  )
+
+  // The model's final pick for each game: its stored prediction
+  const predictions = await getGamePredictionsForGameIds(
+    picks.map((p) => p.gameId)
+  )
+  const modelPicks = new Map(
+    predictions.map((p) => [p.gameId, p.predictedWinner])
+  )
+
+  return buildPickRecord(picks, modelPicks, season, DateTime.now())
 }
 
 /**
@@ -247,40 +214,37 @@ export async function getTomorrowsGames() {
 }
 
 /**
- * Get user's overall stats
+ * The signed-in user's overall stats
  */
-export async function getUserStats(firebaseUid: string) {
-  try {
-    const db = Database.getInstance()
-    await db.connect()
+export async function getUserStats(idToken: string) {
+  const { uid } = await verifyUser(idToken)
 
-    const userPicks = await UserPicksModel.findOne({ firebaseUid })
-    if (!userPicks) {
-      return {
-        totalPicks: 0,
-        correctPicks: 0,
-        accuracy: 0,
-        currentStreak: 0,
-        longestStreak: 0,
-        totalPoints: 0,
-        rank: undefined,
-        beatStatbarnCount: 0,
-      }
-    }
+  const db = Database.getInstance()
+  await db.connect()
 
+  const userPicks = await UserPicksModel.findOne({ firebaseUid: uid })
+  if (!userPicks) {
     return {
-      totalPicks: userPicks.totalPicks,
-      correctPicks: userPicks.correctPicks,
-      accuracy: userPicks.accuracy,
-      currentStreak: userPicks.currentStreak,
-      longestStreak: userPicks.longestStreak,
-      totalPoints: userPicks.totalPoints,
-      rank: userPicks.rank,
-      beatStatbarnCount: userPicks.beatStatbarnCount,
+      totalPicks: 0,
+      correctPicks: 0,
+      accuracy: 0,
+      currentStreak: 0,
+      longestStreak: 0,
+      totalPoints: 0,
+      rank: undefined,
+      beatStatbarnCount: 0,
     }
-  } catch (error) {
-    console.error('Error getting user stats:', error)
-    throw error
+  }
+
+  return {
+    totalPicks: userPicks.totalPicks,
+    correctPicks: userPicks.correctPicks,
+    accuracy: userPicks.accuracy,
+    currentStreak: userPicks.currentStreak,
+    longestStreak: userPicks.longestStreak,
+    totalPoints: userPicks.totalPoints,
+    rank: userPicks.rank,
+    beatStatbarnCount: userPicks.beatStatbarnCount,
   }
 }
 

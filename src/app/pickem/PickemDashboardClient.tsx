@@ -1,23 +1,25 @@
 'use client'
 
 import { PickCard } from '@/components/PickCard'
-import { UserStatsCard } from '@/components/UserStatsCard'
-import { Game, UserPick, UserStats } from '@/types/picks'
-import Link from 'next/link'
+import { PickRecordPanel } from '@/components/PickRecord/PickRecordPanel'
+import { PickRecord } from '@/lib/pickRecord'
+import { Game, UserPick } from '@/types/picks'
+import { useAuth } from '@/contexts/AuthContext'
 
 interface PickemDashboardClientProps {
   games: Game[]
-  userStats: UserStats | null
+  pickRecord: PickRecord | null
   userPicks: UserPick[]
   firebaseUid?: string
 }
 
 export function PickemDashboardClient({
   games,
-  userStats,
+  pickRecord,
   userPicks,
   firebaseUid,
 }: PickemDashboardClientProps) {
+  const { openAuthModal } = useAuth()
   // Create a map of user picks by gameId for easy lookup
   const userPicksMap = new Map(userPicks.map((pick) => [pick.gameId, pick]))
 
@@ -40,12 +42,12 @@ export function PickemDashboardClient({
               Create an account or sign in to start making predictions and
               compete on the leaderboard!
             </p>
-            <Link
-              href="/login"
+            <button
+              onClick={() => openAuthModal()}
               className="inline-block bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-3 rounded-lg transition-colors"
             >
               Sign In
-            </Link>
+            </button>
           </div>
         )}
 
@@ -90,7 +92,6 @@ export function PickemDashboardClient({
                     <PickCard
                       key={`${game.gameId}-${i}`}
                       gameId={game.gameId}
-                      season={game.season}
                       gameDate={game.gameDate}
                       homeTeam={game.homeTeam}
                       awayTeam={game.awayTeam}
@@ -115,7 +116,6 @@ export function PickemDashboardClient({
                       <PickCard
                         key={`${game.gameId}-${i}`}
                         gameId={game.gameId}
-                        season={game.season}
                         gameDate={game.gameDate}
                         homeTeam={game.homeTeam}
                         awayTeam={game.awayTeam}
@@ -134,9 +134,9 @@ export function PickemDashboardClient({
 
       {/* Sidebar - User Stats */}
       <div className="lg:col-span-1">
-        {firebaseUid && userStats ? (
+        {firebaseUid && pickRecord ? (
           <div className="sticky top-24">
-            <UserStatsCard stats={userStats} />
+            <PickRecordPanel record={pickRecord} />
           </div>
         ) : (
           <div className="sticky top-24 bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-700 rounded-lg p-6">
@@ -146,12 +146,12 @@ export function PickemDashboardClient({
             <p className="text-sm text-gray-400 mb-4">
               Sign in to see your stats and compete with other predictors!
             </p>
-            <Link
-              href="/login"
+            <button
+              onClick={() => openAuthModal()}
               className="block w-full text-center bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-lg transition-colors"
             >
               Sign In
-            </Link>
+            </button>
           </div>
         )}
       </div>

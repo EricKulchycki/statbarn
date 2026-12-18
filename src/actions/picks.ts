@@ -1,6 +1,7 @@
 'use server'
 
 import { getGamePredictionsForGameIds, getStoredGame } from '@/data/teams'
+import { saveWithRetry } from '@/data/userPicks'
 import { Database } from '@/lib/db'
 import { buildPickRecord, PickRecord } from '@/lib/pickRecord'
 import { pickRejection, PickRequest } from '@/lib/pickValidation'
@@ -36,16 +37,17 @@ export async function createPick(idToken: string, request: PickRequest) {
     (await UserPicksModel.findOne({ firebaseUid: uid })) ??
     new UserPicksModel({ firebaseUid: uid })
 
-  userPicks.addPick({
-    gameId: game.gameId,
-    gameDate: game.gameDate,
-    season: game.season,
-    pickedTeam: request.pickedTeam,
-    homeTeam: game.homeTeam,
-    awayTeam: game.awayTeam,
-    confidence: request.confidence,
-  })
-  await userPicks.save()
+  await saveWithRetry(userPicks, (doc) =>
+    doc.addPick({
+      gameId: game.gameId,
+      gameDate: game.gameDate,
+      season: game.season,
+      pickedTeam: request.pickedTeam,
+      homeTeam: game.homeTeam,
+      awayTeam: game.awayTeam,
+      confidence: request.confidence,
+    })
+  )
 
   return { success: true }
 }
@@ -60,17 +62,21 @@ export async function deletePick(idToken: string, gameId: number) {
   await db.connect()
 
   const userPicks = await UserPicksModel.findOne({ firebaseUid: uid })
-  const pick = userPicks?.picks.find((p) => p.gameId === gameId)
-  if (!userPicks || !pick) throw new Error('Pick not found')
+  if (!userPicks) throw new Error('Pick not found')
 
-  // The pick's stored start time, set from the database when it was made
-  if (pick.gameDate <= new Date()) {
-    throw new Error('Cannot delete picks for games that have already started')
-  }
+  // Checks run inside the change so a retry re-checks the fresh copy
+  await saveWithRetry(userPicks, (doc) => {
+    const pick = doc.picks.find((p) => p.gameId === gameId)
+    if (!pick) throw new Error('Pick not found')
 
-  userPicks.picks = userPicks.picks.filter((p) => p.gameId !== gameId)
-  userPicks.refreshStats()
-  await userPicks.save()
+    // The pick's stored start time, set from the database when it was made
+    if (pick.gameDate <= new Date()) {
+      throw new Error('Cannot delete picks for games that have already started')
+    }
+
+    doc.picks = doc.picks.filter((p) => p.gameId !== gameId)
+    doc.refreshStats()
+  })
 
   return { success: true }
 }

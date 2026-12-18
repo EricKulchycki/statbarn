@@ -1,4 +1,5 @@
 import { getGamePredictionsForGameIds } from '@/data/teams'
+import { saveWithRetry } from '@/data/userPicks'
 import { GameResult } from '@/lib/pickScoring'
 import { UserPicksModel } from '@/models/userPicks'
 import { scheduleService } from '@/services/schedule.service'
@@ -86,9 +87,9 @@ export class PicksService {
     })
 
     for (const user of users) {
-      const settled = user.settle(results)
+      // Retries if the user makes a pick while this run is settling theirs
+      const settled = await saveWithRetry(user, (doc) => doc.settle(results))
       if (settled.length === 0) continue
-      await user.save()
       stats.usersProcessed++
       stats.picksProcessed += settled.length
       stats.beatStatbarnCount += settled.filter((p) => p.beatStatbarn).length

@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Database } from '../src/lib/db'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import mongoose from 'mongoose'
+import { MongoMemoryServer } from 'mongodb-memory-server'
 import { UserPicksModel, UserPicksDocument } from '../src/models/userPicks'
 
 // Scores one game with no Statbarn prediction: 1 point if correct (streaks
@@ -8,21 +9,25 @@ const settle = (doc: UserPicksDocument, gameId: number, winner: string) =>
   doc.settle(new Map([[gameId, { winner, statbarnPick: null }]]))
 
 describe('UserPicks Model', () => {
-  const db = Database.getInstance()
+  // Throwaway in-memory Mongo, so these tests never depend on (or touch)
+  // the database configured in .env
+  let mongod: MongoMemoryServer
 
-  beforeEach(async () => {
-    await db.connect()
-    // Clean up test data
-    await UserPicksModel.deleteMany({
-      firebaseUid: { $regex: /^test-/ },
-    })
+  beforeAll(async () => {
+    mongod = await MongoMemoryServer.create()
+    await mongoose.connect(mongod.getUri())
+    // Build indexes up front so the unique-constraint test doesn't race them
+    await UserPicksModel.init()
+    // First run on a machine downloads the mongod binary (~160MB)
+  }, 120_000)
+
+  afterAll(async () => {
+    await mongoose.disconnect()
+    await mongod.stop()
   })
 
-  afterEach(async () => {
-    // Clean up after tests
-    await UserPicksModel.deleteMany({
-      firebaseUid: { $regex: /^test-/ },
-    })
+  beforeEach(async () => {
+    await UserPicksModel.deleteMany({})
   })
 
   describe('Model Creation', () => {

@@ -1,4 +1,5 @@
 import {
+  ChartBarIcon,
   HomeIcon,
   TrophyIcon,
   UserGroupIcon,
@@ -26,6 +27,12 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Rankings',
     shortLabel: 'Rankings',
     icon: UserGroupIcon,
+  },
+  {
+    href: '/model',
+    label: 'Track Record',
+    shortLabel: 'Record',
+    icon: ChartBarIcon,
   },
 ]
 

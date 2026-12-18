@@ -1,5 +1,7 @@
+import { cn } from '@heroui/react'
 import { getCachedAccuracyStats } from '@/lib/cache'
 import { getCurrentNHLSeason } from '@/utils/currentSeason'
+import Link from 'next/link'
 import { AccuracyBadge } from './AccuracyBadge'
 
 interface Props {
@@ -18,11 +20,17 @@ export async function SeasonAccuracyChip({ compact, className }: Props) {
   }
 
   return (
-    <AccuracyBadge
-      percentage={stats.percentage}
-      brierScore={stats.brierScore}
-      compact={compact}
-      className={className}
-    />
+    <Link
+      href="/model"
+      aria-label="Model track record"
+      className={cn('inline-flex', className)}
+    >
+      <AccuracyBadge
+        percentage={stats.percentage}
+        brierScore={stats.brierScore}
+        compact={compact}
+        className="transition-colors hover:border-slate-600"
+      />
+    </Link>
   )
 }

@@ -43,3 +43,25 @@ export const getCachedBackToBackStats = unstable_cache(
     tags: ['b2b-stats'],
   }
 )
+
+/**
+ * Cache track record inputs for 5 minutes, matching the accuracy chip
+ * Stored predictions only change when the nightly outcome run settles games
+ */
+export const getCachedTrackRecordGames = unstable_cache(
+  async (season: number) => {
+    const { getSeasonTrackRecordGames, countSeasonUnpredictedGames } =
+      await import('@/data/trackRecord')
+
+    const [games, unpredicted] = await Promise.all([
+      getSeasonTrackRecordGames(season),
+      countSeasonUnpredictedGames(season),
+    ])
+    return { games, unpredicted }
+  },
+  ['track-record-games'],
+  {
+    revalidate: 300,
+    tags: ['track-record-games'],
+  }
+)

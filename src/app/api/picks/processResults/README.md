@@ -63,9 +63,9 @@ Add to `vercel.json`:
 
 ### Alternative: Manual Trigger
 
-You can also trigger this manually by visiting:
+The endpoint requires `Authorization: Bearer $CRON_SECRET` (Vercel sends this automatically for cron runs when `CRON_SECRET` is set). Requests without it get a 401. To trigger manually:
 ```
-https://your-domain.com/api/picks/processResults
+curl -H "Authorization: Bearer $CRON_SECRET" https://your-domain.com/api/picks/processResults
 ```
 
 ## Points System Summary

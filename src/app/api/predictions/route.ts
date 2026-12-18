@@ -1,3 +1,4 @@
+import { isAuthorizedCron, unauthorizedCronResponse } from '@/lib/cronAuth'
 import { Database } from '@/lib/db'
 import { predictionsService } from '@/services/predictions.service'
 import { makePicksService } from '@/services/makePicks.service'
@@ -11,7 +12,9 @@ import { NextResponse } from 'next/server'
  * Picks run after predictions so they use fresh ones, and still run if
  * predicting fails (earlier nights already predicted most of the window)
  */
-export async function GET() {
+export async function GET(request: Request) {
+  if (!isAuthorizedCron(request)) return unauthorizedCronResponse()
+
   const db = Database.getInstance()
   await db.connect()
 

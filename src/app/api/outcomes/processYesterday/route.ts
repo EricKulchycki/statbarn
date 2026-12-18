@@ -1,4 +1,5 @@
 import { saveTeamGameOutcome } from '@/data/teams'
+import { isAuthorizedCron, unauthorizedCronResponse } from '@/lib/cronAuth'
 import { Database } from '@/lib/db'
 import { calculateGameELO } from '@/lib/eloCalculator'
 import { eloService } from '@/services/elo.service'
@@ -7,7 +8,9 @@ import { scheduleService } from '@/services/schedule.service'
 import { DateTime } from 'luxon'
 import { NextResponse } from 'next/server'
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (!isAuthorizedCron(request)) return unauthorizedCronResponse()
+
   const db = Database.getInstance()
   await db.connect()
 

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isAuthorizedCron, unauthorizedCronResponse } from '@/lib/cronAuth'
 import { Database } from '@/lib/db'
 import { picksService } from '@/services/picks.service'
 
@@ -12,7 +13,9 @@ const LOOKBACK_DAYS = 14
  *
  * GET /api/picks/processResults
  */
-export async function GET() {
+export async function GET(request: Request) {
+  if (!isAuthorizedCron(request)) return unauthorizedCronResponse()
+
   try {
     const db = Database.getInstance()
     await db.connect()

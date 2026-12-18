@@ -15,8 +15,6 @@ import {
   sendPasswordResetEmail,
   signOut as firebaseSignOut,
   onAuthStateChanged,
-  GoogleAuthProvider,
-  signInWithPopup,
 } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 import { syncUserToDatabase } from '@/actions/user'
@@ -28,7 +26,6 @@ interface AuthContextType {
   loading: boolean
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string) => Promise<void>
-  signInWithGoogle: () => Promise<void>
   resetPassword: (email: string) => Promise<void>
   signOut: () => Promise<void>
   /** Opens the shared sign-in modal from anywhere in the app */
@@ -79,10 +76,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await createUserWithEmailAndPassword(auth, email, password)
   }
 
-  const signInWithGoogle = async () => {
-    await signInWithPopup(auth, new GoogleAuthProvider())
-  }
-
   const resetPassword = async (email: string) => {
     await sendPasswordResetEmail(auth, email)
   }
@@ -119,7 +112,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loading,
     signIn,
     signUp,
-    signInWithGoogle,
     resetPassword,
     signOut,
     openAuthModal,

@@ -7,11 +7,6 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 'assets.nhle.com',
       },
-      {
-        // Google account avatars (user.photoURL after Google sign-in)
-        protocol: 'https',
-        hostname: 'lh3.googleusercontent.com',
-      },
     ],
   },
 }

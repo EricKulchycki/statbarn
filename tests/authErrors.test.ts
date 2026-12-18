@@ -15,9 +15,10 @@ describe('authErrorMessage', () => {
     )
   })
 
-  it('stays silent when the user closes the Google popup', () => {
-    expect(authErrorMessage({ code: 'auth/popup-closed-by-user' })).toBeNull()
-    expect(authErrorMessage({ code: 'auth/cancelled-popup-request' })).toBeNull()
+  it('explains a sign-in method disabled in the Firebase project', () => {
+    expect(authErrorMessage({ code: 'auth/operation-not-allowed' })).toMatch(
+      /not available/
+    )
   })
 
   it('never shows raw Firebase text for unknown errors', () => {

@@ -1,9 +1,4 @@
-import {
-  ChartBarIcon,
-  HomeIcon,
-  TrophyIcon,
-  UserGroupIcon,
-} from '@heroicons/react/24/outline'
+import { ChartBarIcon, HomeIcon, TrophyIcon } from '@heroicons/react/24/outline'
 import { ComponentType, SVGProps } from 'react'
 
 export interface NavItem {
@@ -21,12 +16,6 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Make Picks',
     shortLabel: 'Picks',
     icon: TrophyIcon,
-  },
-  {
-    href: '/historical',
-    label: 'Rankings',
-    shortLabel: 'Rankings',
-    icon: UserGroupIcon,
   },
   {
     href: '/model',

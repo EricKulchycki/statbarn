@@ -39,14 +39,6 @@ export function Footer({ className = '' }: FooterProps) {
                   Home
                 </Link>
               </li>
-              <li>
-                <Link
-                  href="/historical"
-                  className="text-gray-300 dark:text-gray-300 hover:text-white dark:hover:text-white transition-colors duration-200"
-                >
-                  Power Rankings
-                </Link>
-              </li>
             </ul>
           </div>
 

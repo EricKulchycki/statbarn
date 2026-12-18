@@ -1,5 +1,7 @@
+import { teamPagePath } from '@/utils/team'
 import { cn } from '@heroui/react'
 import Image from 'next/image'
+import Link from 'next/link'
 import {
   ConfidenceTier,
   MatchupHeroModel,
@@ -28,9 +30,10 @@ function TeamIdentity({ team }: { team: MatchupTeamModel }) {
   const isHome = team.side === 'home'
 
   return (
-    <div
+    <Link
+      href={teamPagePath(team.abbrev)}
       className={cn(
-        'flex items-center gap-4',
+        'group flex items-center gap-4 rounded-2xl',
         isHome && 'flex-row-reverse text-right'
       )}
     >
@@ -55,14 +58,14 @@ function TeamIdentity({ team }: { team: MatchupTeamModel }) {
         <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
           {team.side}
         </p>
-        <p className="truncate text-2xl font-extrabold tracking-tight text-slate-100 sm:text-3xl">
+        <p className="truncate text-2xl font-extrabold tracking-tight text-slate-100 group-hover:underline sm:text-3xl">
           {team.city}
         </p>
         {team.nickname && (
           <p className="truncate text-sm text-slate-400">{team.nickname}</p>
         )}
       </div>
-    </div>
+    </Link>
   )
 }
 

@@ -1,11 +1,17 @@
+import { ExpandableList } from '@/components/ExpandableList.client'
 import { InfoTooltip } from '@/components/InfoTooltip'
+import { getStandings } from '@/data/standings'
 import { getLatestEloData, getTeamAccuracyBySeason } from '@/data/teams'
 import { getTeams } from '@/data/teamsCache'
 import { getCachedBackToBackStats } from '@/lib/cache'
 import { getDaySlates, topPicks } from '@/lib/daySlate'
+import { ordinal, standingsGap } from '@/lib/standingsGap'
 import { TeamBackToBackStat } from '@/services/elo.service'
 import { getCurrentNHLSeason } from '@/utils/currentSeason'
+import { teamPagePath } from '@/utils/team'
+import { Divider } from '@heroui/react'
 import Image from 'next/image'
+import Link from 'next/link'
 
 function getSeasonWithFallback(): { current: number; prev: number } {
   const current = Number(getCurrentNHLSeason())
@@ -16,12 +22,121 @@ function getSeasonWithFallback(): { current: number; prev: number } {
 
 // ---- ELO Power Rankings ----
 
+// Elo rank vs league standing. Every team gets a chip, including "=" when
+// both agree, so a missing chip is never mistaken for meaning something
+function GapChip({ gap }: { gap: number }) {
+  const { symbol, className, label } =
+    gap > 0
+      ? {
+          symbol: `▲${gap}`,
+          className: 'bg-emerald-500/10 text-emerald-400/80',
+          label: `Rated ${gap} spots above their standing`,
+        }
+      : gap < 0
+        ? {
+            symbol: `▼${-gap}`,
+            className: 'bg-rose-500/10 text-rose-400/80',
+            label: `Rated ${-gap} spots below their standing`,
+          }
+        : {
+            symbol: '=',
+            className: 'bg-slate-500/10 text-slate-400/80',
+            label: 'Rated the same as their standing',
+          }
+
+  return (
+    <span
+      className={`shrink-0 min-w-9 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums ${className}`}
+      aria-label={label}
+    >
+      {symbol}
+    </span>
+  )
+}
+
+const RANKINGS_PREVIEW_COUNT = 10
+
 async function EloRankings() {
-  const [elos, teams] = await Promise.all([getLatestEloData(), getTeams()])
+  const [elos, teams, standings] = await Promise.all([
+    getLatestEloData(),
+    getTeams(),
+    getStandings(),
+  ])
   const ranked = [...elos]
     .filter((e) => e.abbrev !== 'ARI')
     .sort((a, b) => b.elo - a.elo)
-    .slice(0, 10)
+  const standingByAbbrev = new Map(
+    standings.map((s) => [s.teamAbbrev.default, s])
+  )
+
+  function RankingRow({
+    abbrev,
+    elo,
+    rank,
+  }: {
+    abbrev: string
+    elo: number
+    rank: number
+  }) {
+    const team = teams.find((t) => t.triCode === abbrev)
+    const standing = standingByAbbrev.get(abbrev)
+    const gap = standing ? standingsGap(rank, standing.leagueSequence) : null
+    const rankColor =
+      rank <= 3
+        ? 'text-emerald-400'
+        : rank <= 10
+          ? 'text-slate-300'
+          : 'text-slate-500'
+
+    return (
+      <Link
+        href={teamPagePath(abbrev)}
+        className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-slate-800/60 transition-colors"
+      >
+        <span
+          className={`w-5 text-xs font-bold tabular-nums text-right ${rankColor}`}
+        >
+          {rank}
+        </span>
+        {team?.logo && (
+          <Image
+            src={team.logo}
+            alt={abbrev}
+            width={24}
+            height={24}
+            className="size-6 shrink-0 rounded-full bg-white/5 object-contain"
+          />
+        )}
+        <div className="flex-1 min-w-0 leading-tight">
+          <span className="block text-sm text-slate-200 font-medium">
+            {abbrev}
+          </span>
+          {standing && (
+            <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-slate-500">
+              {ordinal(standing.leagueSequence)} in NHL
+              <Divider orientation="vertical" className="h-2.5 bg-slate-700" />
+              {standing.points} pts
+            </span>
+          )}
+        </div>
+        {gap !== null && <GapChip gap={gap} />}
+        <span className="w-10 text-right text-sm font-semibold tabular-nums text-slate-100">
+          {elo.toFixed(0)}
+        </span>
+      </Link>
+    )
+  }
+
+  const rows = ranked.map((entry, idx) => (
+    <RankingRow
+      key={entry.abbrev}
+      abbrev={entry.abbrev}
+      elo={entry.elo}
+      rank={idx + 1}
+    />
+  ))
+  const preview = rows.slice(0, RANKINGS_PREVIEW_COUNT)
+  const rest = rows.slice(RANKINGS_PREVIEW_COUNT)
 
   return (
     <section>
@@ -29,48 +144,13 @@ async function EloRankings() {
         <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
           Power Rankings
         </h3>
-        <InfoTooltip content="Ratings use an ELO system — teams gain or lose points based on game outcomes, weighted by margin of victory and opponent strength. At the start of each season, ratings are pulled one-third of the way back toward 1500 to account for roster turnover." />
+        <InfoTooltip content="Ratings use an ELO system — teams gain or lose points based on game outcomes, weighted by margin of victory and opponent strength. At the start of each season, ratings are pulled one-third of the way back toward 1500 to account for roster turnover. ▲/▼ shows how many spots higher or lower we rank a team than the league standings do; = means we agree." />
       </div>
-      <div className="space-y-1.5">
-        {ranked.map((entry, idx) => {
-          const team = teams.find((t) => t.triCode === entry.abbrev)
-          const rank = idx + 1
-          const rankColor =
-            rank <= 3
-              ? 'text-emerald-400'
-              : rank <= 10
-                ? 'text-slate-300'
-                : 'text-slate-500'
-
-          return (
-            <div
-              key={entry.abbrev}
-              className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-slate-800/60 transition-colors"
-            >
-              <span
-                className={`w-5 text-xs font-bold tabular-nums text-right ${rankColor}`}
-              >
-                {rank}
-              </span>
-              {team?.logo && (
-                <Image
-                  src={team.logo}
-                  alt={entry.abbrev}
-                  width={24}
-                  height={24}
-                  className="size-6 shrink-0 rounded-full bg-white/5 object-contain"
-                />
-              )}
-              <span className="flex-1 text-sm text-slate-200 font-medium">
-                {entry.abbrev}
-              </span>
-              <span className="text-xs tabular-nums text-slate-400">
-                {entry.elo.toFixed(0)}
-              </span>
-            </div>
-          )
-        })}
-      </div>
+      <ExpandableList
+        preview={preview}
+        rest={rest}
+        expandLabel={`Show all ${rows.length} teams`}
+      />
     </section>
   )
 }
@@ -115,27 +195,33 @@ async function ConfidenceLeaders() {
               className="flex items-center gap-2 px-2 py-2 rounded-lg bg-slate-800/40"
             >
               <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                <Image
-                  src={game.away.logo}
-                  alt={game.away.abbrev}
-                  width={20}
-                  height={20}
-                  className="size-5 shrink-0 rounded-full bg-white/5 object-contain"
-                />
-                <span className="text-xs text-slate-400">
-                  {game.away.abbrev}
-                </span>
+                <Link
+                  href={teamPagePath(game.away.abbrev)}
+                  className="flex items-center gap-1.5 text-slate-400 hover:text-slate-100 transition-colors"
+                >
+                  <Image
+                    src={game.away.logo}
+                    alt={game.away.abbrev}
+                    width={20}
+                    height={20}
+                    className="size-5 shrink-0 rounded-full bg-white/5 object-contain"
+                  />
+                  <span className="text-xs">{game.away.abbrev}</span>
+                </Link>
                 <span className="text-xs text-slate-600">@</span>
-                <Image
-                  src={game.home.logo}
-                  alt={game.home.abbrev}
-                  width={20}
-                  height={20}
-                  className="size-5 shrink-0 rounded-full bg-white/5 object-contain"
-                />
-                <span className="text-xs text-slate-400">
-                  {game.home.abbrev}
-                </span>
+                <Link
+                  href={teamPagePath(game.home.abbrev)}
+                  className="flex items-center gap-1.5 text-slate-400 hover:text-slate-100 transition-colors"
+                >
+                  <Image
+                    src={game.home.logo}
+                    alt={game.home.abbrev}
+                    width={20}
+                    height={20}
+                    className="size-5 shrink-0 rounded-full bg-white/5 object-contain"
+                  />
+                  <span className="text-xs">{game.home.abbrev}</span>
+                </Link>
               </div>
               <div className="text-right shrink-0">
                 <span className="text-xs font-semibold text-slate-300">
@@ -199,7 +285,10 @@ async function TeamAccuracy() {
           : 'text-red-400'
 
     return (
-      <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-800/60 transition-colors">
+      <Link
+        href={teamPagePath(triCode)}
+        className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-800/60 transition-colors"
+      >
         {team?.logo && (
           <Image
             src={team.logo}
@@ -216,7 +305,7 @@ async function TeamAccuracy() {
         <span className={`text-xs font-bold tabular-nums ${color}`}>
           {(accuracy * 100).toFixed(0)}%
         </span>
-      </div>
+      </Link>
     )
   }
 
@@ -288,7 +377,10 @@ async function BackToBacks() {
           : 'text-slate-300'
 
     return (
-      <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-800/60 transition-colors">
+      <Link
+        href={teamPagePath(triCode)}
+        className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-800/60 transition-colors"
+      >
         {team?.logo && (
           <Image
             src={team.logo}
@@ -308,7 +400,7 @@ async function BackToBacks() {
           {aboveExpected > 0 ? '+' : ''}
           {aboveExpected.toFixed(1)}
         </span>
-      </div>
+      </Link>
     )
   }
 

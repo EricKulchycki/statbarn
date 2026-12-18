@@ -5,6 +5,10 @@ export function getTeamLogo(teams: Team[], abbrev: string): string | undefined {
   return team?.logo
 }
 
+export function teamPagePath(abbrev: string): string {
+  return `/historical/${abbrev}`
+}
+
 export function getTeamFullName(
   teams: Team[],
   abbrev: string

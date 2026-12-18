@@ -5,7 +5,6 @@ import {
   eloRank,
   MIN_SAMPLE,
   recentEloChange,
-  sampledAccuracy,
   TeamGame,
   wasCalledCorrectly,
 } from '../src/lib/teamProfile'
@@ -186,12 +185,23 @@ describe('buildTeamCallRecord', () => {
   })
 })
 
-describe('sampledAccuracy', () => {
-  it('hides accuracy below the minimum sample', () => {
-    const few = buildTeamCallRecord(
-      [leagueGame('TOR', 'MTL', 0.6, true)],
+describe('small samples', () => {
+  it('reports 0% for 0 of 4, not a blank', () => {
+    // We picked the home team against TOR four times, and TOR won every time
+    const record = buildTeamCallRecord(
+      Array.from({ length: 4 }, () => leagueGame('MTL', 'TOR', 0.6, false)),
       'TOR'
-    ).overall
-    expect(sampledAccuracy(few)).toBeNull()
+    )
+    expect(record.pickedAgainst.games).toBe(4)
+    expect(record.pickedAgainst.accuracy).toBe(0)
+  })
+
+  it('has no accuracy only when there are no games', () => {
+    const record = buildTeamCallRecord(
+      [leagueGame('MTL', 'TOR', 0.6, false)],
+      'TOR'
+    )
+    expect(record.pickedFor.games).toBe(0)
+    expect(record.pickedFor.accuracy).toBeNull()
   })
 })

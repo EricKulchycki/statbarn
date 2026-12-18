@@ -68,7 +68,6 @@ export default async function TeamPage({ params }: Props) {
       <div className="grid gap-4 lg:grid-cols-3">
         <EloJourney
           className="lg:col-span-2"
-          color={color}
           seasons={profile.seasons
             .filter((s) => s.games.some(isSettled))
             .map((s) => ({
@@ -81,14 +80,12 @@ export default async function TeamPage({ params }: Props) {
           record={buildTeamCallRecord(track.games, abbrev)}
           teamName={profile.fullName}
           seasonLabel={seasonLabel(currentSeason)}
-          color={color}
         />
       </div>
 
       <GameLog
         teamName={profile.fullName}
         logos={logos}
-        color={color}
         seasons={profile.seasons
           .filter((s) => s.games.length > 0)
           .map((s) => ({

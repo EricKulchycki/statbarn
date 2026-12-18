@@ -56,9 +56,11 @@ season's `startElo` and first game, not from `eloResets`.
   column in 5, accuracy in 6–8) cover the **current season only** for now;
   past seasons show Elo and results. A retrospective Elo-implied probability
   can be revisited later.
-- **D2. Minimum sample:** accuracy and expected-win figures show "—" below
-  **5 games** in a bucket (one-goal games, tiers, etc.). To still show the
-  model settling in, section 3 includes a running-accuracy line (below).
+- **D2. Small samples** (revised 2026-12-18): figures show from the first
+  game, next to their count (e.g. 0% above "0 of 4 right"), so the count is the
+  context. "—" means no games at all. The section 3 running-accuracy line
+  still starts at game 5, where a single game no longer swings it between
+  0% and 100%.
 - **D3. Season switcher:** sections 2 and 5 get a season switcher (4
   seasons). Other sections are current season only, except section 8.
 
@@ -170,7 +172,7 @@ Separators use HeroUI `Divider`.
   running-accuracy line: our cumulative accuracy on this team's games after
   each settled game, starting at game 5 (D2), with the league-wide season
   accuracy as a dashed reference line.
-- **Scope:** current season (D1). D2 minimum applies per tier.
+- **Scope:** current season (D1). Each tier shows its game count (D2).
 - **Calculation:** a game is correct when `predictedWin === won`. League
   figure from `summarize()` over `getCachedTrackRecordGames` (predicted games
   only, as on `/model`). Not `getCachedAccuracyStats`: that one counts
@@ -195,7 +197,7 @@ Separators use HeroUI `Divider`.
   above-average opponents (`opponentEloBefore >= 1500`), below-average
   opponents, second night of back-to-backs (existing `markBackToBacks`),
   one-goal games.
-- **Columns:** record, goal differential, our accuracy (D2 minimum).
+- **Columns:** record, goal differential, our accuracy, each with its game count (D2).
 - **Note:** division/conference membership comes from the team documents.
 
 ### 7. Standout games — phase 2
@@ -247,7 +249,7 @@ Each phase is done when every criterion holds.
   (checked for one team by hand).
 - Split records add up: home + away = total; above + below average = total
   (excluding games with no opponent Elo).
-- Buckets under 5 games show "—".
+- Every figure shows its game count; "—" only when a bucket has no games.
 
 **Phase 3** (sections 9, 10)
 - Upcoming games match `club-schedule-season` order. Games inside the 3-day

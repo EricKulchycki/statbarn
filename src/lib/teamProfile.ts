@@ -10,7 +10,8 @@ import {
   TrackRecordGame,
 } from '@/lib/trackRecord'
 
-// Below this many games an accuracy figure is noise, so it shows as "—"
+// The running-accuracy line starts here; before it, one game swings the line
+// between 0% and 100%. Summary figures show from the first game.
 export const MIN_SAMPLE = 5
 
 // Window for the header's recent Elo change
@@ -164,9 +165,4 @@ export function buildTeamCallRecord(
     tiers: buildTiers(games),
     running: buildCumulative(games).filter((p) => p.games >= MIN_SAMPLE),
   }
-}
-
-// Accuracy only once there are enough games to mean something
-export function sampledAccuracy(summary: RecordSummary): number | null {
-  return summary.games >= MIN_SAMPLE ? summary.accuracy : null
 }

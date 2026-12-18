@@ -34,7 +34,6 @@ interface Props {
   seasons: GameLogSeason[]
   teamName: string
   logos: Record<string, string>
-  color: string
 }
 
 function signed(value: number): string {
@@ -63,7 +62,7 @@ function CallCell({ game }: { game: TeamGame }) {
   )
 }
 
-export function GameLog({ seasons, teamName, logos, color }: Props) {
+export function GameLog({ seasons, teamName, logos }: Props) {
   const [selected, setSelected] = useState(seasons[seasons.length - 1]?.season)
   const [venue, setVenue] = useState<Venue>('all')
   const [showAll, setShowAll] = useState(false)
@@ -91,14 +90,12 @@ export function GameLog({ seasons, teamName, logos, color }: Props) {
             items={VENUES}
             selected={venue}
             onChange={setVenue}
-            color={color}
             ariaLabel="Home or away"
           />
           <TeamTabs
             items={seasons.map((s) => ({ key: s.season, label: s.label }))}
             selected={current.season}
             onChange={setSelected}
-            color={color}
             ariaLabel="Season"
           />
         </div>

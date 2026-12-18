@@ -4,11 +4,7 @@ import {
   formatScore,
 } from '@/components/TrackRecord/presentation'
 import { Card } from '@/components/ui/Card'
-import {
-  MIN_SAMPLE,
-  sampledAccuracy,
-  type TeamCallRecord,
-} from '@/lib/teamProfile'
+import { MIN_SAMPLE, type TeamCallRecord } from '@/lib/teamProfile'
 import type { RecordSummary } from '@/lib/trackRecord'
 import { cn } from '@heroui/react'
 import { RunningAccuracyChart } from './RunningAccuracyChart.client'
@@ -17,7 +13,6 @@ interface Props {
   record: TeamCallRecord
   teamName: string
   seasonLabel: string
-  color: string
 }
 
 function rightOf(summary: RecordSummary): string {
@@ -33,7 +28,7 @@ function Stat({
   summary: RecordSummary
   detail?: string
 }) {
-  const accuracy = sampledAccuracy(summary)
+  const { accuracy } = summary
   return (
     <div>
       <p className="text-[10px] uppercase tracking-wider text-slate-500">
@@ -52,15 +47,14 @@ function Stat({
   )
 }
 
-export function CallRecord({ record, teamName, seasonLabel, color }: Props) {
+export function CallRecord({ record, teamName, seasonLabel }: Props) {
   const { overall, league, pickedFor, pickedAgainst, tiers, running } = record
-  const enough = overall.games >= MIN_SAMPLE
 
   return (
     <Card
       title="How we've called them"
       subtitle={`${seasonLabel} season, ${overall.games} ${overall.games === 1 ? 'game' : 'games'}`}
-      info={`Our pre-game predictions in ${teamName} games, graded against the result. Figures show "—" until there are ${MIN_SAMPLE} games to go on.`}
+      info={`Our pre-game predictions in ${teamName} games, graded against the result.`}
     >
       {overall.games === 0 ? (
         <p className="text-sm text-slate-500">
@@ -79,7 +73,7 @@ export function CallRecord({ record, teamName, seasonLabel, color }: Props) {
                 Brier
               </p>
               <p className="mt-0.5 text-2xl font-bold tabular-nums text-slate-200">
-                {enough ? formatScore(overall.brier) : '—'}
+                {formatScore(overall.brier)}
               </p>
               <p className="text-xs text-slate-500">
                 League {formatScore(league.brier)}
@@ -97,7 +91,6 @@ export function CallRecord({ record, teamName, seasonLabel, color }: Props) {
               <RunningAccuracyChart
                 points={running}
                 leagueAccuracy={league.accuracy}
-                color={color}
                 teamName={teamName}
               />
             ) : (
@@ -117,7 +110,7 @@ export function CallRecord({ record, teamName, seasonLabel, color }: Props) {
             </thead>
             <tbody>
               {tiers.map(({ tier, range, summary }) => {
-                const accuracy = sampledAccuracy(summary)
+                const { accuracy } = summary
                 return (
                   <tr
                     key={tier}

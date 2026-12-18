@@ -12,11 +12,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { ACCENT } from './colors'
 
 interface Props {
   points: CumulativePoint[]
   leagueAccuracy: number | null
-  color: string
   // Short name for the legend, e.g. "WSH"
   teamName: string
 }
@@ -47,7 +47,6 @@ function RunningTooltip({ active, payload }: TooltipProps) {
 export function RunningAccuracyChart({
   points,
   leagueAccuracy,
-  color,
   teamName,
 }: Props) {
   // Keep the league line in view and leave a little headroom
@@ -87,7 +86,7 @@ export function RunningAccuracyChart({
           <Line
             type="monotone"
             dataKey="accuracy"
-            stroke={color}
+            stroke={ACCENT}
             strokeWidth={2}
             dot={false}
             isAnimationActive={false}
@@ -99,7 +98,7 @@ export function RunningAccuracyChart({
         <span className="flex items-center gap-1.5">
           <span
             className="h-0.5 w-4 rounded-full"
-            style={{ backgroundColor: color }}
+            style={{ backgroundColor: ACCENT }}
           />
           {teamName}
         </span>

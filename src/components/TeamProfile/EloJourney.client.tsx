@@ -15,6 +15,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { ACCENT } from './colors'
 import { TeamTabs } from './TeamTabs.client'
 
 // League average rating; Elo is zero-sum around it
@@ -28,7 +29,6 @@ export interface EloJourneySeason {
 
 interface Props {
   seasons: EloJourneySeason[]
-  color: string
   className?: string
 }
 
@@ -89,14 +89,16 @@ function ResultDot({ cx, cy, payload, index }: DotProps) {
       key={index}
       cx={cx}
       cy={cy}
-      r={2.5}
+      r={3.5}
       fill={payload.won ? '#34d399' : '#fb7185'}
+      // Softened so the markers don't overpower the line
+      fillOpacity={0.75}
       stroke="none"
     />
   )
 }
 
-export function EloJourney({ seasons, color, className }: Props) {
+export function EloJourney({ seasons, className }: Props) {
   const [selected, setSelected] = useState(seasons[seasons.length - 1]?.season)
   const current = seasons.find((s) => s.season === selected)
 
@@ -123,7 +125,6 @@ export function EloJourney({ seasons, color, className }: Props) {
           items={seasons.map((s) => ({ key: s.season, label: s.label }))}
           selected={current.season}
           onChange={setSelected}
-          color={color}
           ariaLabel="Season"
         />
       }
@@ -180,10 +181,10 @@ export function EloJourney({ seasons, color, className }: Props) {
             <Line
               type="monotone"
               dataKey="elo"
-              stroke={color}
+              stroke={ACCENT}
               strokeWidth={2}
               dot={ResultDot}
-              activeDot={{ r: 4 }}
+              activeDot={{ r: 5 }}
               isAnimationActive={false}
             />
           </LineChart>

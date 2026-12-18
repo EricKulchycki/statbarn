@@ -90,12 +90,6 @@ export async function getTeamById(id: number): Promise<Team | null> {
   return team ? toDomainTeam(team) : null
 }
 
-export async function getTeamByAbbrev(abbrev: string): Promise<Team | null> {
-  await connectDatabase()
-  const team = await TeamModel.findOne({ triCode: abbrev }).exec()
-  return team ? toDomainTeam(team) : null
-}
-
 export async function getLatestEloData(): Promise<LatestELO[]> {
   await connectDatabase()
   const currentSeason = Number(getCurrentNHLSeason())
@@ -108,24 +102,6 @@ export async function getLatestEloData(): Promise<LatestELO[]> {
     elo: team.currentElo!,
     season: currentSeason,
   }))
-}
-
-export async function getTeamSeasonGames(
-  abbrev: string,
-  season: number,
-  limit?: number
-): Promise<TeamSeasonGame[]> {
-  await connectDatabase()
-  const pipeline: PipelineStage[] = [
-    { $match: { triCode: abbrev } },
-    { $unwind: '$seasons' },
-    { $match: { 'seasons.season': season } },
-    { $unwind: '$seasons.games' },
-    { $sort: { 'seasons.games.gameDate': -1 } },
-    { $replaceRoot: { newRoot: '$seasons.games' } },
-  ]
-  if (limit) pipeline.push({ $limit: limit })
-  return TeamModel.aggregate(pipeline)
 }
 
 export async function getLeagueGameHistoryByTeam(

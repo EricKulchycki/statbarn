@@ -1,4 +1,5 @@
 import { InfoTooltip } from '@/components/InfoTooltip'
+import { Card } from '@/components/ui/Card'
 import type {
   FactorImpact,
   Miss,
@@ -39,42 +40,6 @@ export const DEFINITIONS = {
 }
 
 // ---- Building blocks ----
-
-export function Card({
-  title,
-  info,
-  subtitle,
-  children,
-  className,
-}: {
-  title: string
-  info?: string
-  subtitle?: string
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <section
-      className={cn(
-        'rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5',
-        className
-      )}
-    >
-      <div className="mb-3">
-        <div className="flex items-center gap-1.5">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-            {title}
-          </h2>
-          {info && <InfoTooltip content={info} />}
-        </div>
-        {subtitle && (
-          <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>
-        )}
-      </div>
-      {children}
-    </section>
-  )
-}
 
 function StatTile({
   label,

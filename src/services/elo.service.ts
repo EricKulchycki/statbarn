@@ -8,7 +8,6 @@ import {
   getMatchupHistoryForTeam,
   getSeasonForecastOutcomes,
   getSeasonGamesByTeam,
-  getTeamSeasonGames,
   LatestELO,
 } from '@/data/teams'
 import { GamePrediction } from '@/types/gamePrediction'
@@ -41,21 +40,6 @@ export class EloService {
       throw createApiError(
         'getLatestElos',
         `Failed to fetch latest ELO data: ${error instanceof Error ? error.message : 'Unknown error'}`
-      )
-    }
-  }
-
-  async getLastEloGames(
-    abbrev: string,
-    limit: number
-  ): Promise<TeamSeasonGame[]> {
-    try {
-      const season = Number(getCurrentNHLSeason())
-      return await getTeamSeasonGames(abbrev, season, limit)
-    } catch (error) {
-      throw createApiError(
-        'getLastEloGames',
-        `Failed to fetch last ELO games: ${error instanceof Error ? error.message : 'Unknown error'}`
       )
     }
   }

@@ -1,10 +1,17 @@
 import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
-  // The rankings list now lives in the home page sidebar; team pages stay
-  // at /historical/[team]
+  // The rankings list now lives in the home page sidebar, and team pages
+  // moved to /teams/[team]
   async redirects() {
-    return [{ source: '/historical', destination: '/', permanent: true }]
+    return [
+      { source: '/historical', destination: '/', permanent: true },
+      {
+        source: '/historical/:team',
+        destination: '/teams/:team',
+        permanent: true,
+      },
+    ]
   },
   images: {
     remotePatterns: [
